@@ -1,0 +1,4 @@
+FROM lscr.io/linuxserver/wireguard:latest
+
+COPY ./wg.kota-me.conf /config/wg_confs/wg0.conf
+COPY ./wg.kota-im.conf /config/wg_confs/wg1.conf

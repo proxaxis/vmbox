@@ -1,0 +1,75 @@
+name: vmbox_${USER_ROLE}
+
+services:
+  dind:
+    image: docker:27-dind
+    container_name: vmbox_${USER_ROLE}_dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    ports:
+      - "${SSH_PORT}:22"
+    volumes:
+      - dind:/var/lib/docker
+      - home:/home/ubuntu
+    networks:
+      vmbox_net:
+        ipv4_address: ${IPV4_ADDRESS}
+    restart: always
+
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    image: vmbox-agent:latest
+    container_name: vmbox_${USER_ROLE}_agent
+    depends_on:
+      - dind
+    network_mode: "service:dind"
+    tty: true
+    stdin_open: true
+    environment:
+      DOCKER_HOST: tcp://localhost:2375
+      SSH_PUBLIC_KEY: "${SSH_PUBLIC_KEY}"
+      HOST_UID: "${HOST_UID}"
+      HOST_GID: "${HOST_GID}"
+    volumes:
+      - home:/home/ubuntu
+      - ssh:/etc/ssh
+    restart: always
+
+  wireguard:
+    build:
+      context: .
+      dockerfile: Dockerfile.wireguard
+    image: vmbox-wireguard-${USER_ROLE}:latest
+    container_name: vmbox_${USER_ROLE}_wireguard
+    depends_on:
+      - dind
+    network_mode: "service:dind"
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    environment:
+      PUID: "${HOST_UID:-1000}"
+      PGID: "${HOST_GID:-1000}"
+      TZ: "Asia/Tokyo"
+    volumes:
+      - /lib/modules:/lib/modules:ro
+      - ./wg.kota-me.conf:/config/wg_confs/wg0.conf:ro
+      - ./wg.kota-im.conf:/config/wg_confs/wg1.conf:ro
+    restart: always
+
+volumes:
+  dind:
+  home:
+  ssh:
+
+networks:
+  vmbox_net:
+    name: vmbox_${USER_ROLE}_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${SUBNET}
+          gateway: ${GATEWAY}
